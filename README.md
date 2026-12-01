@@ -24,9 +24,13 @@ This launches the FastAPI backend on `http://127.0.0.1:8000` and the Next.js pro
 
 ### macOS / Linux
 
+Open **Terminal** in the project folder and run:
+
 ```bash
-chmod +x start.sh && ./start.sh
+chmod +x start.sh start.command && ./start.sh
 ```
+
+On first run, `start.sh` automatically creates `backend/.venv`, installs Python & Node dependencies, builds the Next.js app, starts both servers, and opens `http://127.0.0.1:3001` in your browser.
 
 ## API Reference
 
