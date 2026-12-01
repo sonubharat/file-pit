@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-Write-Host "Starting Local PDF Compressor..." -ForegroundColor Cyan
+Write-Host "Starting Local File Compressor..." -ForegroundColor Cyan
 
 # Bootstrap backend virtual environment on first run
 $VenvPython = Join-Path $Root "backend\.venv\Scripts\python.exe"

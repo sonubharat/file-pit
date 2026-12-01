@@ -5,15 +5,20 @@ import {
   ArrowRight,
   Check,
   Download,
+  FileAudio,
   FileText,
+  FileVideo,
+  Image as ImageIcon,
   Loader2,
   ShieldCheck,
   Trash2,
+  Type,
   Upload,
   X,
 } from "lucide-react";
 
 type CompressionLevel = "low" | "balanced" | "aggressive";
+type MediaCategory = "pdf" | "image" | "video" | "audio" | "document" | "font";
 
 interface TierOption {
   id: CompressionLevel;
@@ -26,28 +31,60 @@ const TIERS: TierOption[] = [
   {
     id: "low",
     label: "Low / Lossless",
-    subtitle: "Structural cleanup",
-    detail: "Metadata strip, font subsetting, zero image loss",
+    subtitle: "High fidelity",
+    detail: "PDF cleanup & font subsetting, high-quality media & lossless PNG",
   },
   {
     id: "balanced",
     label: "Balanced",
     subtitle: "Recommended",
-    detail: "150 DPI downsample, JPEG 75, crisp text preserved",
+    detail: "150 DPI / Q75 images, 1080p H.264 video, 128k audio, WOFF2 fonts",
   },
   {
     id: "aggressive",
     label: "Aggressive",
     subtitle: "Maximum savings",
-    detail: "96 DPI downsample, JPEG 50, smallest file size",
+    detail: "96 DPI / Q50 images, 720p H.264 video, 64k audio, smallest size",
   },
 ];
 
+const SUPPORTED_ACCEPT =
+  ".pdf,.jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.gif,.mp4,.mov,.webm,.mkv,.avi,.m4v,.mp3,.wav,.flac,.m4a,.ogg,.aac,.docx,.pptx,.xlsx,.ttf,.otf,.woff,.woff2";
+
+const SUPPORTED_EXTS = new Set(SUPPORTED_ACCEPT.split(","));
+
+function detectCategory(filename: string): MediaCategory {
+  const ext = filename.slice(filename.lastIndexOf(".")).toLowerCase();
+  if (ext === ".pdf") return "pdf";
+  if ([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".gif"].includes(ext))
+    return "image";
+  if ([".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"].includes(ext)) return "video";
+  if ([".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac"].includes(ext)) return "audio";
+  if ([".ttf", ".otf", ".woff", ".woff2"].includes(ext)) return "font";
+  return "document";
+}
+
+function CategoryIcon({ category }: { category: MediaCategory }) {
+  switch (category) {
+    case "image":
+      return <ImageIcon className="w-4 h-4 text-neutral-700" />;
+    case "video":
+      return <FileVideo className="w-4 h-4 text-neutral-700" />;
+    case "audio":
+      return <FileAudio className="w-4 h-4 text-neutral-700" />;
+    case "font":
+      return <Type className="w-4 h-4 text-neutral-700" />;
+    default:
+      return <FileText className="w-4 h-4 text-neutral-700" />;
+  }
+}
+
 type FileStatus = "queued" | "compressing" | "done" | "error";
 
-interface PdfJob {
+interface CompressionJob {
   id: string;
   file: File;
+  category: MediaCategory;
   status: FileStatus;
   progress: number;
   level: CompressionLevel;
@@ -68,13 +105,13 @@ function formatBytes(bytes: number): string {
 }
 
 export default function Home() {
-  const [jobs, setJobs] = useState<PdfJob[]>([]);
+  const [jobs, setJobs] = useState<CompressionJob[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<CompressionLevel>("balanced");
   const [targetSizeMb, setTargetSizeMb] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const jobsRef = useRef<PdfJob[]>([]);
+  const jobsRef = useRef<CompressionJob[]>([]);
 
   useEffect(() => {
     jobsRef.current = jobs;
@@ -92,14 +129,17 @@ export default function Home() {
 
   const addFiles = useCallback(
     (incoming: FileList | File[]) => {
-      const pdfs = Array.from(incoming).filter(
-        (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")
-      );
-      if (pdfs.length === 0) return;
+      const validFiles = Array.from(incoming).filter((f) => {
+        const dotIdx = f.name.lastIndexOf(".");
+        if (dotIdx === -1) return false;
+        return SUPPORTED_EXTS.has(f.name.slice(dotIdx).toLowerCase());
+      });
+      if (validFiles.length === 0) return;
 
-      const newJobs: PdfJob[] = pdfs.map((file) => ({
+      const newJobs: CompressionJob[] = validFiles.map((file) => ({
         id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
         file,
+        category: detectCategory(file.name),
         status: "queued",
         progress: 0,
         level: selectedLevel,
@@ -149,7 +189,7 @@ export default function Home() {
     setJobs([]);
   };
 
-  const compressJob = async (job: PdfJob, level: CompressionLevel): Promise<void> => {
+  const compressJob = async (job: CompressionJob, level: CompressionLevel): Promise<void> => {
     setJobs((prev) =>
       prev.map((j) =>
         j.id === job.id
@@ -195,6 +235,7 @@ export default function Home() {
       const origHeader = response.headers.get("X-Original-Size");
       const compHeader = response.headers.get("X-Compressed-Size");
       const redHeader = response.headers.get("X-Reduction-Percent");
+      const outNameHeader = response.headers.get("X-Output-Filename");
 
       const originalSize = origHeader ? Number(origHeader) : job.file.size;
       const compressedSize = compHeader ? Number(compHeader) : blob.size;
@@ -204,8 +245,10 @@ export default function Home() {
           ? ((originalSize - compressedSize) / originalSize) * 100
           : 0;
 
-      const stem = job.file.name.replace(/\.pdf$/i, "");
-      const downloadName = `${stem}_compressed_${level}.pdf`;
+      const dotIdx = job.file.name.lastIndexOf(".");
+      const stem = dotIdx !== -1 ? job.file.name.slice(0, dotIdx) : job.file.name;
+      const ext = dotIdx !== -1 ? job.file.name.slice(dotIdx) : "";
+      const downloadName = outNameHeader || `${stem}_compressed_${level}${ext}`;
       const downloadUrl = URL.createObjectURL(blob);
 
       setJobs((prev) =>
@@ -258,7 +301,7 @@ export default function Home() {
     }
   };
 
-  const triggerDownload = (job: PdfJob) => {
+  const triggerDownload = (job: CompressionJob) => {
     if (!job.downloadUrl || !job.downloadName) return;
     const a = document.createElement("a");
     a.href = job.downloadUrl;
@@ -293,18 +336,30 @@ export default function Home() {
               <span>100% Local &amp; Private</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-neutral-950">
-              PDF Compressor
+              File Compressor
             </h1>
             <p className="text-sm text-neutral-500 mt-1">
-              Structural optimization and smart image downsampling. Selectable text stays intact.
+              Compress PDFs, images, videos, audio, Office docs, and fonts locally with zero cloud uploads.
             </p>
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {["PDF", "JPG / PNG / WebP", "MP4 / MOV / WebM", "MP3 / WAV / FLAC", "DOCX / PPTX / XLSX", "TTF / OTF → WOFF2"].map(
+                (badge) => (
+                  <span
+                    key={badge}
+                    className="rounded-md bg-neutral-100 border border-neutral-200 px-2 py-0.5 text-[11px] font-medium text-neutral-600"
+                  >
+                    {badge}
+                  </span>
+                )
+              )}
+            </div>
           </div>
           {jobs.length > 0 && (
             <button
               type="button"
               onClick={clearAll}
               disabled={isProcessing}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-900 transition-colors disabled:opacity-40 self-start sm:self-auto cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-900 transition-colors disabled:opacity-40 self-start sm:self-auto cursor-pointer shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Clear queue
@@ -374,7 +429,7 @@ export default function Home() {
         </section>
 
         {/* Drop Zone */}
-        <section aria-label="Upload PDF files">
+        <section aria-label="Upload files">
           <div
             onDrop={handleDrop}
             onDragOver={handleDragOver}
@@ -390,7 +445,7 @@ export default function Home() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="application/pdf,.pdf"
+              accept={SUPPORTED_ACCEPT}
               multiple
               data-testid="file-input"
               className="hidden"
@@ -405,10 +460,10 @@ export default function Home() {
               <Upload className="w-5 h-5 text-neutral-700" />
             </div>
             <p className="text-sm font-medium text-neutral-900">
-              Drop PDF files here, or <span className="underline underline-offset-4">browse</span>
+              Drop files here, or <span className="underline underline-offset-4">browse</span>
             </p>
             <p className="text-xs text-neutral-400 mt-1">
-              Single or multiple PDFs • Processed locally and deleted immediately after download
+              Bulk upload supported • Processed locally and deleted immediately after download
             </p>
           </div>
         </section>
@@ -434,7 +489,7 @@ export default function Home() {
                   </>
                 ) : (
                   <>
-                    Compress {jobs.length > 1 ? "All" : "PDF"}
+                    Compress {jobs.length > 1 ? "All" : "File"}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </>
                 )}
@@ -456,12 +511,17 @@ export default function Home() {
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-lg bg-neutral-100 flex items-center justify-center shrink-0 mt-0.5">
-                        <FileText className="w-4 h-4 text-neutral-700" />
+                        <CategoryIcon category={job.category} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-neutral-900 truncate">
-                          {job.file.name}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium text-neutral-900 truncate">
+                            {job.file.name}
+                          </p>
+                          <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-neutral-500">
+                            {job.category}
+                          </span>
+                        </div>
 
                         {job.status === "queued" && (
                           <p className="text-xs text-neutral-500 mt-0.5">

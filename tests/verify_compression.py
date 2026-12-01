@@ -6,13 +6,18 @@ import argparse
 import io
 import os
 import random
+import struct
+import subprocess
 import sys
 import tempfile
+import wave
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 import fitz  # PyMuPDF
 import httpx
+import imageio_ffmpeg
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
@@ -227,6 +232,80 @@ def run_api_tests(backend_url: str, heavy_path: Path, text_path: Path) -> Dict[T
     return results
 
 
+def run_extra_media_api_tests(backend_url: str) -> None:
+    """Verify Image, Video, Audio, Office Document, and Font compression via POST /api/compress."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp = Path(tmp_dir)
+
+        # 1. Image (.png)
+        img_path = tmp / "sample.png"
+        img = Image.new("RGB", (800, 600))
+        draw = ImageDraw.Draw(img)
+        for y in range(600):
+            draw.line([(0, y), (800, y)], fill=(y % 255, (y * 2) % 255, 180))
+        img.save(img_path, format="PNG", compress_level=0)
+
+        # 2. Audio (.wav)
+        wav_path = tmp / "sample.wav"
+        with wave.open(str(wav_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(44100)
+            frames = b"".join(struct.pack("<h", int(10000 * ((i % 100) / 100.0 - 0.5))) for i in range(44100))
+            wf.writeframes(frames)
+
+        # 3. Video (.mp4 via bundled ffmpeg)
+        mp4_path = tmp / "sample.mp4"
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        subprocess.run(
+            [
+                ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=duration=1:size=640x480:rate=24",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                "-c:v", "libx264", "-crf", "10", "-c:a", "aac",
+                str(mp4_path),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+
+        # 4. Office Document (.docx ZIP with embedded media)
+        docx_path = tmp / "sample.docx"
+        with zipfile.ZipFile(docx_path, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr("[Content_Types].xml", "<Types></Types>")
+            zf.writestr("word/document.xml", "<w:document><w:body><w:p>Hello</w:p></w:body></w:document>")
+            zf.writestr("word/media/image1.png", img_path.read_bytes())
+
+        # 5. Font (.ttf)
+        ttf_path = Path(r"C:\Windows\Fonts\arial.ttf")
+        test_items = [
+            ("image", img_path, "balanced"),
+            ("audio", wav_path, "balanced"),
+            ("video", mp4_path, "aggressive"),
+            ("document", docx_path, "balanced"),
+        ]
+        if ttf_path.exists():
+            test_items.append(("font", ttf_path, "balanced"))
+
+        with httpx.Client(timeout=120.0) as client:
+            for category, path, tier in test_items:
+                raw = path.read_bytes()
+                resp = client.post(
+                    f"{backend_url}/api/compress",
+                    files={"file": (path.name, raw, "application/octet-stream")},
+                    data={"level": tier},
+                )
+                assert resp.status_code == 200, f"{category} failed: {resp.status_code} {resp.text}"
+                comp_size = int(resp.headers["X-Compressed-Size"])
+                red_pct = float(resp.headers["X-Reduction-Percent"])
+                assert comp_size > 0 and comp_size < len(raw), (
+                    f"{category} did not shrink: {len(raw)} -> {comp_size}"
+                )
+                print(
+                    f"[MEDIA PASS] {category:<8} ({path.name}) | {len(raw):,} -> {comp_size:,} bytes ({red_pct:.2f}% saved)"
+                )
+
+
 def run_playwright_tests(
     frontend_url: str, heavy_path: Path, text_path: Path, headless: bool = False
 ) -> None:
@@ -309,6 +388,7 @@ def main() -> int:
     text_path = generate_test_text_pdf(ARTIFACTS_DIR / "test_text.pdf")
 
     run_api_tests(args.backend_url, heavy_path, text_path)
+    run_extra_media_api_tests(args.backend_url)
     run_playwright_tests(
         args.frontend_url, heavy_path, text_path, headless=args.headless
     )

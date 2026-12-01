@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PDF Compressor — Local & Private",
+  title: "Local File Compressor — Private & Offline",
   description:
-    "Privacy-focused local PDF compression. Shrink image-heavy and text-heavy PDFs while preserving selectable text and fonts.",
+    "Privacy-focused local compression for PDFs, images, videos, audio, documents, and fonts.",
 };
 
 export default function RootLayout({
