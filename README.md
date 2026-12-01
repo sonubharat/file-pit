@@ -1,0 +1,47 @@
+# Local PDF Compressor
+
+A privacy-focused, 100% local PDF compression web application built with **FastAPI** (`PyMuPDF` + `Pillow`) and **Next.js** (`Tailwind CSS`). Compresses both image-heavy and text-heavy PDFs while preserving selectable text, embedded fonts, and page dimensions.
+
+## Features
+
+- **100% Local & Private:** Files are processed locally in temporary storage and deleted immediately after the compressed PDF is streamed back. No external APIs or telemetry.
+- **3 Compression Tiers:**
+  - `low` (**Low / Lossless**): Structural cleanup (`garbage=4`, `deflate=True`, `clean=True`), metadata/XMP/thumbnail stripping, and font subsetting.
+  - `balanced` (**Balanced**): Structural cleanup + downsamples embedded images `> 150 DPI` to `150 DPI` + re-encodes RGB images to JPEG (quality `75`).
+  - `aggressive` (**Aggressive**): Structural cleanup + downsamples embedded images `> 96 DPI` to `96 DPI` + re-encodes RGB images to JPEG (quality `50`).
+- **Text & Layout Preservation:** Never rasterizes pages into flat images; text remains selectable and searchable.
+- **Swiss/Apple Minimalist UI:** Drag-and-drop single or multi-file upload, optional target size indicator, real-time progress, Before/After size comparison with `% saved` badge, and 1-click download.
+
+## Single-Command Startup
+
+### Windows (PowerShell)
+
+```powershell
+.\start.ps1
+```
+
+This launches the FastAPI backend on `http://127.0.0.1:8000` and the Next.js production frontend on `http://127.0.0.1:3001` (override ports with `-BackendPort` / `-FrontendPort`).
+
+### macOS / Linux
+
+```bash
+chmod +x start.sh && ./start.sh
+```
+
+## API Reference
+
+- `GET /api/health` — Health check (`{"status": "ok"}`).
+- `POST /api/compress` — Multipart form-data accepting `file` (PDF) and `level` (`low` | `balanced` | `aggressive`). Returns the compressed PDF stream with headers:
+  - `X-Original-Size`
+  - `X-Compressed-Size`
+  - `X-Reduction-Percent`
+  - `X-Pages`
+  - `X-Images-Optimized`
+
+## Running Verification Tests
+
+With both servers running:
+
+```powershell
+.\backend\.venv\Scripts\python.exe tests\verify_compression.py --frontend-url http://127.0.0.1:3001
+```
