@@ -16,7 +16,7 @@ A privacy-focused, 100% local PDF compression web application built with **FastA
 
 ### Windows
 
-Double-click **`start.bat`** in File Explorer, or run in PowerShell:
+Double-click **`Start-PDF-Compressor-Windows.bat`** in File Explorer, or run in PowerShell:
 
 ```powershell
 .\start.ps1
@@ -26,10 +26,10 @@ On first run, it automatically creates `backend\.venv`, installs Python & npm de
 
 ### macOS / Linux
 
-Open **Terminal** in the project folder and run:
+Double-click **`Start-PDF-Compressor-Mac.command`** in Finder (if prompted on first use, run `chmod +x Start-PDF-Compressor-Mac.command start.sh` once in Terminal), or run in Terminal:
 
 ```bash
-chmod +x start.sh start.command && ./start.sh
+chmod +x start.sh && ./start.sh
 ```
 
 On first run, `start.sh` automatically creates `backend/.venv`, installs Python & Node dependencies, builds the Next.js app, starts both servers, and opens `http://127.0.0.1:3001` in your browser.
