@@ -32,7 +32,7 @@ Open **Terminal** and paste this single command (files cloned or downloaded via 
 cd ~/Downloads/pdf-compressor-main && xattr -dr com.apple.quarantine . && chmod +x Start-PDF-Compressor-Mac.command start.sh && ./start.sh
 ```
 
-*(If you downloaded the ZIP in Safari/Chrome instead and see a Gatekeeper popup on `Start-PDF-Compressor-Mac.command`, run `xattr -dr com.apple.quarantine . && chmod +x start.sh Start-PDF-Compressor-Mac.command && ./start.sh` once in Terminal.)*
+*(If you downloaded the ZIP in a browser instead and see a Gatekeeper popup on `Start-PDF-Compressor-Mac.command`, run `xattr -dr com.apple.quarantine . && chmod +x start.sh Start-PDF-Compressor-Mac.command && ./start.sh` once in Terminal. If double-clicking `.command` opens in Chrome/browser instead of Terminal, right-click `Start-PDF-Compressor-Mac.command` → **Open With → Other...** → **Applications → Utilities → Terminal.app** and check **Always Open With**.)*
 
 On first run, `start.sh` automatically creates `backend/.venv`, installs Python & Node dependencies, builds the Next.js app, starts both servers, and opens `http://127.0.0.1:3001` in your browser.
 
