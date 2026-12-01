@@ -14,13 +14,15 @@ A privacy-focused, 100% local PDF compression web application built with **FastA
 
 ## Single-Command Startup
 
-### Windows (PowerShell)
+### Windows
+
+Double-click **`start.bat`** in File Explorer, or run in PowerShell:
 
 ```powershell
 .\start.ps1
 ```
 
-This launches the FastAPI backend on `http://127.0.0.1:8000` and the Next.js production frontend on `http://127.0.0.1:3001` (override ports with `-BackendPort` / `-FrontendPort`).
+On first run, it automatically creates `backend\.venv`, installs Python & npm dependencies, builds Next.js, launches the FastAPI backend (`http://127.0.0.1:8000`) and Next.js frontend (`http://127.0.0.1:3001`), and opens the app in your browser (override ports with `-BackendPort` / `-FrontendPort`).
 
 ### macOS / Linux
 
