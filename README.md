@@ -29,7 +29,7 @@ On first run, it automatically creates `backend\.venv`, installs Python & npm de
 Open **Terminal** and paste this single command (files cloned or downloaded via Terminal do not trigger macOS Gatekeeper):
 
 ```bash
-git clone https://github.com/sonubharat/pdf-compressor.git && cd pdf-compressor && chmod +x start.sh Start-PDF-Compressor-Mac.command && ./start.sh
+cd ~/Downloads/pdf-compressor-main && xattr -dr com.apple.quarantine . && chmod +x Start-PDF-Compressor-Mac.command start.sh && ./start.sh
 ```
 
 *(If you downloaded the ZIP in Safari/Chrome instead and see a Gatekeeper popup on `Start-PDF-Compressor-Mac.command`, run `xattr -dr com.apple.quarantine . && chmod +x start.sh Start-PDF-Compressor-Mac.command && ./start.sh` once in Terminal.)*
